@@ -7839,37 +7839,13 @@ const BiasSuite = {
   trimFill: function(yi, vi) {
     const k = yi.length;
     if (k < 3) return { k0: 0, adjusted: NaN, adjustedCI: [NaN,NaN], imputed: [], conclusion: 'k < 3' };
-    /* Determine side from Egger slope sign */
-    const eg = BiasSuite.egger(yi, vi);
-    const side = eg.intercept > 0 ? 'right' : 'left';
-    /* L0 estimator */
+    /* Duval-Tweedie L0, equivalent to metafor trimfill: side from regression on the standard error, iterated */
+    const r = (function(y,v){const k=y.length,dl=(a,b)=>{let sw=0,sy=0,s2=0,Q=0,W=0,Y=0;for(let i=0;i<a.length;i++){const w=1/b[i];sw+=w,sy+=w*a[i],s2+=w*w}for(let i=0;i<a.length;i++)Q+=Math.pow(a[i]-sy/sw,2)/b[i];const c=sw-s2/sw,t=a.length>1&&c>0?Math.max(0,(Q-(a.length-1))/c):0;for(let i=0;i<a.length;i++){const w=1/(b[i]+t);W+=w,Y+=w*a[i]}return Y/W},x=v.map(Math.sqrt),fit=w=>{let S0=0,S1=0,S2=0,Sy=0,Sxy=0,T0=0,T1=0,T2=0;for(let i=0;i<k;i++)S0+=w[i],S1+=w[i]*x[i],S2+=w[i]*x[i]*x[i],Sy+=w[i]*y[i],Sxy+=w[i]*x[i]*y[i],T0+=w[i]*w[i],T1+=w[i]*w[i]*x[i],T2+=w[i]*w[i]*x[i]*x[i];const det=S0*S2-S1*S1;if(!(det>1e-10*S0*S2))return null;const b1=(S0*Sxy-S1*Sy)/det;return{b1,b0:(Sy-b1*S1)/S0,c:S0-(S2*T0-2*S1*T1+S0*T2)/det}};let slope=0;const f=fit(v.map(q=>1/q));if(f){let QE=0;for(let i=0;i<k;i++)QE+=Math.pow(y[i]-f.b0-f.b1*x[i],2)/v[i];const t2=k>2&&f.c>0?Math.max(0,(QE-(k-2))/f.c):0;slope=fit(v.map(q=>1/(q+t2))).b1}const flip=slope<0?-1:1,o=y.map((q,i)=>[flip*q,v[i],i]).sort((a,b)=>a[0]-b[0]||a[2]-b[2]),z=o.map(a=>a[0]),s=o.map(a=>a[1]);let k0=0,prev=-1,beta=0;for(let it=0;it<100&&k0!==prev;it++){prev=k0,beta=dl(z.slice(0,k-k0),s.slice(0,k-k0));const d=z.map(q=>q-beta),order=d.map((q,i)=>i).sort((a,b)=>Math.abs(d[a])-Math.abs(d[b])||a-b);let Sr=0;order.forEach((i,r)=>{d[i]>0&&(Sr+=r+1)}),k0=Math.max(0,Math.min(k-1,Math.round((4*Sr-k*(k+1))/(2*k-1))))}const filled=[];for(let j=k-k0;j<k;j++)filled.push({y:flip*(2*beta-z[j]),v:s[j]});return{k0,side:flip<0?"right":"left",filled}})(yi, vi);
+    const side = r.side, k0 = r.k0;
     const wi = vi.map(v => 1/v), sumW = sum(wi);
     const theta = sum(yi.map((y,i) => wi[i]*y)) / sumW;
-    const di = yi.map(y => y - theta);
-    const absDi = di.map(d => Math.abs(d));
-    const sorted = absDi.slice().sort((a,b) => a-b);
-    /* Mid-rank for ties (Duval & Tweedie 2000) */
-    const ranks = absDi.map(d => {
-      const lo = sorted.indexOf(d) + 1;
-      let hi = lo;
-      while (hi < sorted.length && sorted[hi] === d) hi++;
-      return (lo + hi) / 2;
-    });
-    let T = 0;
-    for (let i = 0; i < k; i++) {
-      if ((side === 'right' && di[i] > 0) || (side === 'left' && di[i] < 0)) T += ranks[i];
-    }
-    const k0 = Math.max(0, Math.round((4*T - k*(k+1)) / (2*k - 1)));
     if (k0 === 0) return { k0: 0, adjusted: Math.exp(theta), adjustedCI: [NaN,NaN], imputed: [], conclusion: 'No missing studies' };
-    /* Impute k0 studies by mirroring */
-    const newYi = [...yi], newVi = [...vi];
-    const mirrored = di.map((d,i) => ({ d: Math.abs(d), vi: vi[i] }));
-    mirrored.sort((a,b) => b.d - a.d);
-    for (let i = 0; i < Math.min(k0, k); i++) {
-      const mir = side === 'right' ? theta - mirrored[i].d : theta + mirrored[i].d;
-      newYi.push(mir);
-      newVi.push(mirrored[i].vi);
-    }
+    const newYi = yi.concat(r.filled.map(f => f.y)), newVi = vi.concat(r.filled.map(f => f.v));
     /* Re-estimate tau2 on augmented dataset and use RE weights */
     const adjDL = Tau2Estimators.DL(newYi, newVi);
     const adjTau2 = adjDL.tau2;

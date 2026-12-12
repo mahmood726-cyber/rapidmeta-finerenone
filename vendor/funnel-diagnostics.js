@@ -117,29 +117,11 @@
     if (points.length < 3) return null;
     const pool = poolDL(points);
     if (!pool) return null;
-    // Side: which tail is suspected of suppression? Determined by sign of
-    // the Egger intercept; if positive, missing on left (small effects negative).
-    // Simplest: trim from the side with the larger |residual|.
-    const residuals = points.map(p => p.yi - pool.yi);
-    // Rank-based estimator: count studies with residual on the suspected side
-    let leftSum = 0, rightSum = 0;
-    residuals.forEach(r => { if (r < 0) leftSum++; else if (r > 0) rightSum++; });
-    const sideTrim = leftSum < rightSum ? 'left' : 'right';
-    // L0 (R0 estimator): max(0, R - 1) where R = max trial-rank with positive residual on the trimmed side
-    // Simplified: L0 = |left - right| / 2
-    const L0 = Math.max(0, Math.round(Math.abs(leftSum - rightSum) / 2));
-    if (L0 === 0) return { L0: 0, pool_with_imputed: pool, sideTrim };
-    // Impute L0 missing on the side opposite to which we have excess; mirror most extreme residuals
-    const imputed = [];
-    const sortedByResidual = points.slice().sort((a, b) => Math.abs(b.yi - pool.yi) - Math.abs(a.yi - pool.yi));
-    for (let i = 0; i < L0; i++) {
-      const orig = sortedByResidual[i];
-      const mirrored = { yi: 2 * pool.yi - orig.yi, vi: orig.vi };
-      imputed.push(mirrored);
-    }
-    const augmented = points.concat(imputed);
-    const pool2 = poolDL(augmented);
-    return { L0, pool_with_imputed: pool2, sideTrim };
+    // Duval-Tweedie L0, equivalent to metafor trimfill (side from regression on the standard error, iterated)
+    const r = (function(y,v){const k=y.length,dl=(a,b)=>{let sw=0,sy=0,s2=0,Q=0,W=0,Y=0;for(let i=0;i<a.length;i++){const w=1/b[i];sw+=w,sy+=w*a[i],s2+=w*w}for(let i=0;i<a.length;i++)Q+=Math.pow(a[i]-sy/sw,2)/b[i];const c=sw-s2/sw,t=a.length>1&&c>0?Math.max(0,(Q-(a.length-1))/c):0;for(let i=0;i<a.length;i++){const w=1/(b[i]+t);W+=w,Y+=w*a[i]}return Y/W},x=v.map(Math.sqrt),fit=w=>{let S0=0,S1=0,S2=0,Sy=0,Sxy=0,T0=0,T1=0,T2=0;for(let i=0;i<k;i++)S0+=w[i],S1+=w[i]*x[i],S2+=w[i]*x[i]*x[i],Sy+=w[i]*y[i],Sxy+=w[i]*x[i]*y[i],T0+=w[i]*w[i],T1+=w[i]*w[i]*x[i],T2+=w[i]*w[i]*x[i]*x[i];const det=S0*S2-S1*S1;if(!(det>1e-10*S0*S2))return null;const b1=(S0*Sxy-S1*Sy)/det;return{b1,b0:(Sy-b1*S1)/S0,c:S0-(S2*T0-2*S1*T1+S0*T2)/det}};let slope=0;const f=fit(v.map(q=>1/q));if(f){let QE=0;for(let i=0;i<k;i++)QE+=Math.pow(y[i]-f.b0-f.b1*x[i],2)/v[i];const t2=k>2&&f.c>0?Math.max(0,(QE-(k-2))/f.c):0;slope=fit(v.map(q=>1/(q+t2))).b1}const flip=slope<0?-1:1,o=y.map((q,i)=>[flip*q,v[i],i]).sort((a,b)=>a[0]-b[0]||a[2]-b[2]),z=o.map(a=>a[0]),s=o.map(a=>a[1]);let k0=0,prev=-1,beta=0;for(let it=0;it<100&&k0!==prev;it++){prev=k0,beta=dl(z.slice(0,k-k0),s.slice(0,k-k0));const d=z.map(q=>q-beta),order=d.map((q,i)=>i).sort((a,b)=>Math.abs(d[a])-Math.abs(d[b])||a-b);let Sr=0;order.forEach((i,r)=>{d[i]>0&&(Sr+=r+1)}),k0=Math.max(0,Math.min(k-1,Math.round((4*Sr-k*(k+1))/(2*k-1))))}const filled=[];for(let j=k-k0;j<k;j++)filled.push({y:flip*(2*beta-z[j]),v:s[j]});return{k0,side:flip<0?"right":"left",filled}})(points.map(p => p.yi), points.map(p => p.vi));
+    if (r.k0 === 0) return { L0: 0, pool_with_imputed: pool, sideTrim: r.side };
+    const augmented = points.concat(r.filled.map(f => ({ yi: f.y, vi: f.v })));
+    return { L0: r.k0, pool_with_imputed: poolDL(augmented), sideTrim: r.side };
   }
 
   function buildBody(P, trials, results) {
