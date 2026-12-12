@@ -10,7 +10,7 @@ sample = random.Random(20261209).sample(real, 60)
 sp = os.path.join(RES, "sample60.txt")
 if not os.path.exists(sp): open(sp, "w").write("\n".join(sample) + "\n")
 else: assert open(sp).read().split() == sample, "sample file differs from the seeded draw"
-JS = """() => { const RM = window.RapidMeta, out = {};
+JS = r"""() => { const RM = window.RapidMeta, out = {};
  const rd = RM && RM.realData ? RM.realData : null; out.has_realData = !!rd;
  const skip = new Set(['MD','PROPORTION','SMD','RD']); let d1 = 0, d1r = 0, d9 = 0, d8 = 0; const recs = rd ? Object.entries(rd).filter(([k,v]) => v && typeof v === 'object') : []; out.n_records = recs.length;
  const cm = {};
