@@ -1,0 +1,17 @@
+# metafor truth for continuous / generic yi-vi engines (ContinuousMDEngine, vendor continuous-outcome.js). Writes results/engine_truth_cont.json
+suppressMessages({library(metafor); library(jsonlite)})
+here <- normalizePath(file.path(dirname(sub("--file=", "", grep("--file=", commandArgs(FALSE), value = TRUE)[1])), ".."))
+cs <- list(); data(dat.normand1999, package = "metadat"); d <- escalc(measure = "MD", m1i = m1i, sd1i = sd1i, n1i = n1i, m2i = m2i, sd2i = sd2i, n2i = n2i, data = dat.normand1999)
+cs[["normand1999"]] <- list(yi = d$yi, vi = d$vi, note = "metadat::dat.normand1999, MD")
+data(dat.hackshaw1998, package = "metadat"); cs[["hackshaw1998"]] <- list(yi = dat.hackshaw1998$yi, vi = dat.hackshaw1998$vi, note = "metadat::dat.hackshaw1998 (k=37, df>30)")
+cs[["k1"]] <- list(yi = 0.4, vi = 0.04, note = "single study"); cs[["k2"]] <- list(yi = c(0.2, 0.9), vi = c(0.05, 0.08), note = "two studies")
+cs[["k3_homog"]] <- list(yi = c(.3, .3, .3), vi = c(.05, .06, .07), note = "tau2 = 0, Q = 0")
+out <- list()
+for (nm in names(cs)) { x <- cs[[nm]]; yi <- x$yi; vi <- x$vi; k <- length(yi); r <- list(case = nm, k = k, note = x$note, yi = yi, vi = vi)
+  if (k >= 2) { ctl <- list(threshold = 1e-12, maxiter = 1000); rr <- rma(yi, vi, method = "REML", control = ctl); rd <- rma(yi, vi, method = "DL"); rf <- rma(yi, vi, method = "FE")
+    w <- 1 / (vi + rr$tau2); qs <- sum(w * (yi - rr$beta[1])^2) / (k - 1); tc <- qt(.975, k - 1); seF <- sqrt(max(1, qs) / sum(w)); sK <- sqrt(qs / sum(w))
+    r$reml <- list(b = rr$beta[1], se = rr$se, tau2 = rr$tau2, lo = rr$ci.lb, hi = rr$ci.ub); r$dl <- list(b = rd$beta[1], tau2 = rd$tau2)
+    r$Q <- rf$QE; r$qstar <- qs; r$knha_floor <- list(lo = rr$beta[1] - tc * seF, hi = rr$beta[1] + tc * seF); r$knha_raw <- list(lo = rr$beta[1] - tc * sK, hi = rr$beta[1] + tc * sK)
+    r$pi_t_km1 <- list(lo = rr$beta[1] - tc * sqrt(rr$tau2 + rr$se^2), hi = rr$beta[1] + tc * sqrt(rr$tau2 + rr$se^2)) } else r$single <- list(b = yi[1], se = sqrt(vi[1]))
+  out[[length(out) + 1]] <- r }
+write(toJSON(out, auto_unbox = TRUE, digits = 12, na = "null"), file.path(here, "results", "engine_truth_cont.json")); cat("ok", length(out), "\n")

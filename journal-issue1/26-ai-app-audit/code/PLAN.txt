@@ -1,0 +1,61 @@
+ANALYSIS PLAN  paper 26: audit of silent defects in AI-generated browser meta-analysis apps
+Written: 2026-12-09 16:58 GMTST (local PC time), BEFORE any detector was run.
+Author of plan: AI agent (Claude, Claude Code), for the owner. Not pre-registered anywhere.
+
+0. What was seen before this plan (disclosure)
+ - Memory notes and scout notes on the project (counts quoted there are NOT used as results).
+ - File counts of the repository at several commits (git ls-tree): 2,035 *_REVIEW.html on 2026-06-01; 1,521 on 2026-06-30; 1,448 on 2026-07-09 (and on branch main); 1,216 on the checked-out branch (build/malaria-vivax-radical-cure-nma, commit 456ed6a).
+ - One app (ABLATION_AF_REVIEW.html) was opened: its engine is inline minified JS (AnalysisEngine.computeCore, TrimFillEngine, ContinuousMDEngine), its data is a JS object literal realData:{...}, and it still contains a trim-and-fill denominator written (2*k+1). No detector output had been seen.
+
+1. Question and design
+ Q1 Which silent-defect classes occur in the apps, and how many apps carry each, before (snapshot S1) and after (snapshot S2) the owner's remediation work?
+ Q2 How accurate are the detectors (positive predictive value; sensitivity on seeded defects)? What can they not see?
+ Q3 Do the distinct pooling implementations agree with metafor, per statistic?
+ Design: descriptive audit with detector validation. No hypothesis tests are planned; intervals are Wilson 95%.
+
+2. Population and snapshots (read-only; git objects read with git cat-file / git show / git archive; nothing in the repository is modified)
+ S1 = commit a9fac2113 (2026-07-09): root-level files matching *_REVIEW.html. Expected 1,448.
+ S2 = commit 456ed6a48 (checked-out HEAD, on disk): root-level *_REVIEW.html. Expected 1,216 (the "about 1,200").
+ Unit = one HTML file. Apps in delisted/ are outside the population. Also report: peak 2,035 (2026-06-01) and the flow 2,035 -> 1,448 -> 1,216 by file name (delisted, removed).
+ Classes of app by file name: *_AUTO_FULL_REVIEW, *_AUTO_REVIEW, other ("curated").
+
+3. Detectors (static, text level; written by the AI agent in this session; see section 6 for independence)
+ D1 Ratio-field corruption: in the parsed realData of an app, any top-level publishedHR/hrLCI/hrUCI or allOutcomes pubHR/pubHR_LCI/pubHR_UCI that is <= 0, or a ratio whose CI is not ordered (lci < est < uci violated), for apps/trials whose estimandType is not a mean difference.
+ D2 Non-poolable (k<2): the number of trial records in realData < 2 (a "meta-analysis" of one trial). Static proxy; the engine can drop further trials.
+ D3 Trim-and-fill L0 denominator: regex for (4*T-k*(k+1))/(2*k+1) (defect) versus (2*k-1) (correct), whitespace tolerant; and signed rather than absolute deviation ranking (sort by a.dev-b.dev without abs).
+ D4 REML implementation class: engine variant census by SHA-256 of the whitespace-normalised computeCore function text; each variant is then tested behaviourally (section 5). Static flag: a function or label named REML without the Fisher-scoring trace term (variants are classified from the behavioural test, not by regex).
+ D5 k=1 DL tau2 division: a tau2 DL formula divisor (sW - sW2/sW) not guarded by a df>0 or Q>df test; confirmed behaviourally with k=1 input (output NaN or Infinity).
+ D6 HKSJ floor / SE floor: counts of Math.max(1, qStar) style floors and of any SE_FLOOR / Math.max(se, constant) pattern. Reported as design features, NOT defects (no source in the project's own papers supports the HKSJ floor as the Cochrane method; flagged as a deviation from metafor).
+ D7 Citation integrity: every PMID in realData is resolved through NCBI E-utilities esummary; flag (a) PMID does not resolve, (b) publication year differs from the record year by more than 1, (c) the same PMID under two different trial keys within one app. Cross-app: the same PMID attached to different trial names.
+ D8 Shared control: in an app, two or more trial records sharing identical control-arm (cE,cN) with different treatment arms and the same NCT prefix or acronym stem; compared with the repository's own findings/multiarm_audit.json.
+ D9 Direction contradiction: publishedHR/pubHR on the opposite side of 1 from the 2x2 count odds ratio (both |log| > 0.2), as in the repository's 2026-06-01 audit.
+ Each detector is run on both snapshots; counts per class are apps (not trials), with trial counts alongside.
+
+4. Detection routes to be reported per class: automated rule (D1-D3, D5, D6, D8, D9), comparison to metafor (D4 and engine statistics), external registry lookup (D7: PubMed), manual (hand verification, section 6).
+
+5. Engine comparison with metafor (truth)
+ Distinct implementations = distinct SHA-256 of computeCore (inline OR/RR/HR engine), of ContinuousMDEngine.pool, and the vendor files pairwise-pool.js and continuous-outcome.js, over S1 and S2. One representative app per variant is loaded in headless Chrome (Playwright, one worker) and the real function is called on test data.
+ Test data sets (binary): metafor dat.bcg (13 trials, OR and RR), dat.hine1989, dat.yusuf1985 (Peto-type trial counts used as 2x2), dat.nielweise2007 (contains zero cells), dat.egger2001 (magnesium trials), plus constructed edge cases: k=1, k=2, k=3 homogeneous (tau2=0), a double-zero trial. No Cochrane analyses are available as bundled test data; none are used (stated limitation). Continuous: dat.normand1999 (mean differences) if arms are complete; otherwise constructed.
+ Statistics compared: pooled log effect, SE, tau2 (REML), tau2 (DL), Q, I2, HKSJ CI (compared with metafor test="knha", with and without the floor max(1,q*)), prediction interval (metafor t df k-2 vs app t df k-1: reported as convention difference), trim-and-fill k0 (metafor trimfill estimator L0, side chosen by metafor), pooled effect after trim-and-fill.
+ Discrepancy rule: |difference| <= 1e-6 (tau2, effect) = agree; otherwise report the absolute difference and classify as (a) defect, (b) documented convention difference, (c) edge-case failure (NaN/Infinity). R: metafor 5.0-1, R 4.6.0.
+
+6. Independent validation of detectors
+ Sample: simple random sample of 60 apps from S2 using Python random.Random(20261209).sample over the sorted file list (drawn once, before any detector result is looked at). If fewer than 30 apps carry a finding, extra apps are NOT added; the number is reported.
+ Re-run: each sampled app is loaded in headless Chrome (a different mechanism from the static parsers); the live RapidMeta realData and AnalysisEngine output (k, tau2, pooled effect, NaN) are read and compared with the static detector output.
+ Hand verification (by the AI agent reading the raw app source and, for D7, the PubMed record; NOT by a human, and NOT independent of the agent that wrote the detectors): every finding in the sampled apps is adjudicated true or false positive, in a table with the reason; at least 30 apps are adjudicated. PPV = true positives / flagged findings per detector, with Wilson 95% CI.
+ Sensitivity: (i) seeded-defect test: defects of classes D1, D3, D5, D8, D9 are injected into copies of 20 unflagged sampled apps and the detectors are run again (recall on seeded defects only; it does not measure recall on defects of unknown kind); (ii) the browser re-run supplies defects the static detectors missed (e.g. NaN output with no static flag).
+ What cannot be seen: wrong trial identity or wrong counts that are internally consistent; defects in panels not exercised; wrong outcome chosen; any defect needing the source paper. Stated in limitations.
+
+7. Independence statement fixed now
+ The apps were generated with AI assistance (Claude, per the app's own disclosure) under the owner's direction; the detectors, the plan and the hand verification are by an AI agent of the same vendor family. The only fully independent references are metafor and PubMed. This is reported plainly.
+
+8. Resources and logging
+ Max 2 worker processes (planned: 1 Python/Node process at a time, 1 headless Chrome). Each script restartable, writes results to results/, logs to work/*.log. No background jobs left running. Ports 8012, 8013, 8321 not used (file:// only). No network writes. NCBI/CrossRef reads only, with a generic client name.
+
+9. Amendments log (any change after this point is appended here with time and reason)
+
+A1 (2026-12-09, after S1/S2 static run; amendment, detector counts as pre-specified are kept): D1 flagged many apps whose records carry negative values in publishedHR that are really continuous (mean-difference) effects, because estimandType sits inside allOutcomes and not on the record. A refined detector D1r is added: D1 minus records where any allOutcomes entry has estimandType in {MD,PROPORTION,SMD,RD}. Both D1 and D1r are reported, and PPV is measured for both. The raw D2 (k<2) proportion is reported with stubs excluded; stub files (redirect pages, <5 KB, rm-orphan-redirect) are excluded from "apps" everywhere and counted separately.
+
+A2 (2026-12-09, after the sample hand-check evidence was printed): (i) D7c (same PMID under two trial keys) is reported with a check of the PubMed record: the paper is judged to report both trials when the PubMed DataBank lists both NCT ids (code/12_d7c_efetch.py); (ii) a post hoc detector D7d is added: the PMID resolves to a paper whose title matches rationale and design / design and rationale / study protocol / protocol for; hits are read one by one. (iii) The seeded test used every sampled app that met each defect's precondition (up to 60) instead of 20 apps. (iv) The sample of 60 was drawn from the real (non-stub) S2 apps, 769 files, in line with A1.
+
+A3 (2026-12-09): D4 as planned (REML label without REML score, by regex) returned 0 flagged apps although the behavioural test (section 5) showed that two engine variants use DerSimonian-Laird tau2 where the app's methods table says "REML random-effects". D4 is therefore re-defined by the engine census: D4b = app whose computeCore text has no REML scoring term (no _trP) and whose text states "REML random-effects". The regex version is reported as run (0), with this note.
