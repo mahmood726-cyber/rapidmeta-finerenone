@@ -119,10 +119,9 @@ def main():
     seen = set()
     for key, obj in dia.find_trial_objects(data):
         nct = key.split("_")[0]
-        edits = EDITS.get(nct)
-        if not edits:
-            continue
-        seen.add(nct)
+        edits = EDITS.get(nct, [])
+        if nct in EDITS:
+            seen.add(nct)
         new_obj = obj
         for old, new in edits:
             if old not in new_obj:
