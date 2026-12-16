@@ -18,6 +18,7 @@ REFS = [  # key, doi, first author surname, year, journal fragment
  ("Duval2000", "10.1111/j.0006-341X.2000.00455.x", "Duval", 2000, "Biometrics"),
  ("Egger1997", "10.1136/bmj.315.7109.629", "Egger", 1997, "BMJ"),
  ("Paule1982", "10.6028/jres.087.022", "Paule", 1982, "Research of the National Bureau"),
+ ("Knapp2003", "10.1002/sim.1482", "Knapp", 2003, "Statistics in Medicine"),
  ("Veroniki2016", "10.1002/jrsm.1164", "Veroniki", 2016, "Research Synthesis"),
  ("Higgins2002", "10.1002/sim.1186", "Higgins", 2002, "Statistics in Medicine"),
  ("Wilson1927", "10.1080/01621459.1927.10502953", "Wilson", 1927, "Journal of the American Statistical"),

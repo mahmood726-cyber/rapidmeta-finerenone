@@ -1,14 +1,21 @@
 """Compare each computeCore variant (in-page engine) with metafor truth. Output results/engine_comparison.csv (long) and results/engine_summary.csv (variant x statistic).
 Agree = |app - truth| <= 1e-6 (absolute, or relative for CI limits on the ratio scale: 1e-6*max(1,|truth|))."""
 import json, math, csv, os, collections
+from scipy.stats import t as tdist
 from common import *
 T = {c["case"] + "|" + c["measure"]: c for c in json.load(open(os.path.join(RES, "engine_truth.json"), encoding="utf-8"))}
 R = json.load(open(os.path.join(RES, "engine_raw.json"), encoding="utf-8"))
+def dl_refs(t):
+    """Knapp-Hartung (floored and raw) and t(k-1) prediction interval built on metafor's DerSimonian-Laird fit."""
+    y, v, k, dl = t["yi"], t["vi"], t["k"], t["dl"]
+    w = [1 / (vi + dl["tau2"]) for vi in v]; q = sum(wi * (yi - dl["b"]) ** 2 for wi, yi in zip(w, y)) / (k - 1); tc = tdist.ppf(.975, k - 1)
+    ci = lambda se: (dl["b"] - tc * se, dl["b"] + tc * se)
+    return {"floor": ci(math.sqrt(max(1, q) / sum(w))), "raw": ci(math.sqrt(q / sum(w))), "pi": ci(math.sqrt(dl["tau2"] + dl["se"] ** 2))}
 def fin(x): return isinstance(x, (int, float)) and math.isfinite(x)
 rows = []
 def cmp(var, case, stat, app, truth, tol=1e-6, note=""):
     if truth is None: return
-    if stat.startswith(("HKSJ_lo_vs_floor", "HKSJ_hi_vs_floor", "PI_")): tol = 1e-4   # app uses its own t-quantile routine
+    if stat.startswith(("HKSJ_lo_vs_floor", "HKSJ_hi_vs_floor", "HKSJ_lo_vs_raw_DL", "HKSJ_hi_vs_raw_DL", "PI_")): tol = 1e-4   # app uses its own t-quantile routine
     if not fin(app): rows.append([var, case, stat, app, truth, "", "nonfinite", note]); return
     d = abs(app - truth); ok = d <= tol * max(1, abs(truth)); rows.append([var, case, stat, app, truth, d, "agree" if ok else "differ", note])
 for var, v in R.items():
@@ -24,6 +31,11 @@ for var, v in R.items():
         if o.get("tau2_reml") is None:  # DL-only engine variant: also compare with DL truth
             cmp(var, case, "pooled_log_vs_DL", o["pLogOR"], dl["b"]); cmp(var, case, "se_vs_DL", o["pSE"], dl["se"]); cmp(var, case, "tau2_used_vs_DL", o["tau2"], dl["tau2"])
             cmp(var, case, "CI_z_lo_vs_DL", o["lci"], math.exp(dl["lo"])); cmp(var, case, "CI_z_hi_vs_DL", o["uci"], math.exp(dl["hi"]))
+        if o.get("tau2_reml") is None:  # DerSimonian-Laird functions: interval references built on the DL fit
+            r = dl_refs(t)
+            for lab in ("floor", "raw"):
+                cmp(var, case, f"HKSJ_lo_vs_{lab}_DL", o["hksjLCI"], math.exp(r[lab][0])); cmp(var, case, f"HKSJ_hi_vs_{lab}_DL", o["hksjUCI"], math.exp(r[lab][1]))
+            if k >= 3: cmp(var, case, "PI_t_km1_lo_DL", o["piLCI"], math.exp(r["pi"][0])); cmp(var, case, "PI_t_km1_hi_DL", o["piUCI"], math.exp(r["pi"][1]))
         cmp(var, case, "Q", o["Q"], t["Q"]); cmp(var, case, "I2_higgins", o["I2"], t["I2_higgins"], 1e-6)
         cmp(var, case, "CI_z_lo", o["lci"], math.exp(rm["lo"])); cmp(var, case, "CI_z_hi", o["uci"], math.exp(rm["hi"]))
         for lab, kk in (("floor", "knha_floor"), ("raw", "knha_raw")):

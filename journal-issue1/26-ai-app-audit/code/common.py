@@ -1,7 +1,8 @@
 """Shared helpers: read-only git access to the rapidmeta-finerenone repository and JS brace scanning."""
 import subprocess, os, re, hashlib, json, sys, io
-REPO = os.environ.get("RAPIDMETA_DIR", r"C:\Projects\rapidmeta-finerenone")
-SNAP = {"S1": "a9fac2113d98c8f6a18dc393d6c8ffe09e1ea048", "S2": "456ed6a48680ddee8897cf300f7254339d1cfff5"}
+REPO = os.environ.get("RAPIDMETA_DIR") or os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "rapidmeta-finerenone"))
+SNAP = {"S1": "a9fac2113d98c8f6a18dc393d6c8ffe09e1ea048", "S2": "456ed6a48680ddee8897cf300f7254339d1cfff5",
+        "S3": "20413dcc9aa466e487ab1dbefff37007efa9bcfd"}  # public main, 12 Dec 2026 (added after review; point RAPIDMETA_DIR at a clone that holds it)
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 RES = os.path.join(ROOT, "results"); WORK = os.path.join(ROOT, "work"); FIG = os.path.join(ROOT, "figures")
 for d in (RES, WORK, FIG): os.makedirs(d, exist_ok=True)
