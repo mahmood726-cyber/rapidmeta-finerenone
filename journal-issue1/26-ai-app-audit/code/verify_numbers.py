@@ -4,7 +4,7 @@ import json, os, re, csv, sys, collections
 H = os.path.dirname(os.path.abspath(__file__)); P = os.path.join(H, '..'); R = os.path.join(P, 'results')
 M = open(os.path.join(P, 'manuscript.md'), encoding='utf-8').read()
 J = lambda n: json.load(open(os.path.join(R, n), encoding='utf-8'))
-s3, ci, reach, tf, fix, inv, cont, k1 = J('s3_counts.json'), J('citation_identity.json'), J('reach.json'), J('tf_decompose.json'), J('fix_check.json'), J('inventory.json'), J('engine_cont_s3.json'), J('k1_stress.json')
+s3, ci, reach, tf, fix, inv, cont, k1 = J('s3_counts.json'), J('citation_identity.json'), J('reach.json'), J('tf_worked_example.json'), J('fix_check.json'), J('inventory.json'), J('engine_cont_s3.json'), J('k1_stress.json')
 fails = []; n = 0
 def has(t):
     global n; n += 1
@@ -52,7 +52,13 @@ has(f"Of {len(P2)} distinct trial-article pairs checked ({first['unrelated']} ma
 same = [r for r in P2 if r['checked_verdict'] == 'different_study_same_topic']
 has(f"listed {sum(r['registry_lists_pmid_as'] == 'RESULT' for r in same)} of the {len(same)} different-study articles")
 a2, a3 = cell('S2', 'different_subject'), cell('S3', 'different_subject'); b2, b3 = cell('S2', 'different_study_same_topic'), cell('S3', 'different_study_same_topic')
-has(f"at least {a2[0]} records in {a2[1]} applications (S2), and {a3[0]} in {a3[1]} (S3), cited an article on another subject; {b2[0]} and {b3[0]} more cited a different study on the same topic")
+has(f"At least {a2[0]} records in {a2[1]} applications (S2), and {a3[0]} in {a3[1]} (S3), cited a PubMed article on another subject; {b2[0]} and {b3[0]} more cited a different study on the same topic")
+wso = J('s2_wrong_subject_origin.json'); eq('S2 wrong-subject total', wso['s2_different_subject_records'], a2[0]); eq('origin sums', sum(wso['by_origin'].values()), a2[0])
+untouched = a2[0] - wso['by_origin']['S1_year_flagged_same_pmid']; has(f"{untouched} of the {a2[0]} wrong-subject S2 records were not changed by it")
+has(f"The excess of wrong-subject records in S2 ({a2[0]}, against {cell('S1','different_subject')[0]} in S1 and {a3[0]} in S3) is an unexplained feature of an unreleased working branch")
+has('plan file on the audit computer has a last-modified time of 12 December 2026 18:51')
+has('uninformative once years were copied from the cited identifier')
+eq('title softened', 'a repair passed its check' in M, False)
 ex_ = {r['pubmed_title']: r['checked_verdict'] for r in T}
 for t in ('Sigmoid Volvulus.', 'Transient osteoporosis of the hip during pregnancy.'):
     eq('example title ' + t, ex_.get(t), 'different_subject'); has(t)
@@ -73,14 +79,14 @@ td = J('tf_default.json'); e0, e1 = [td['engines'][h] for h in sorted(td['engine
 eq('two inline engines identical', e0, e1); N, Nm = td['cases'], td['cases_with_missing_studies']
 for label, key in (('None (as shipped)', 'shipped'), ('Ranks', 'ranks'), ('Denominator', 'denominator'), ('Side', 'side'), ('Ranks and denominator', 'ranks_denominator'), ('Ranks and side', 'ranks_side'), ('Denominator and side', 'denominator_side'), ('All three', 'all_three')):
     has(f"| {label} | {e0[key]['k0_agree']} | {e0[key]['k0_agree_with_missing']} |")
-has(f"wrong number of missing studies in {N - e0['shipped']['k0_agree']} of {N} tests"); has(f"correcting the first two gave {e0['ranks_denominator']['k0_agree']} of {N}, and all three {e0['all_three']['k0_agree']} of {N}")
+has(f"wrong number of missing studies in {N - e0['shipped']['k0_agree']} of {N} tests"); has(f"correcting all three gave agreement in {e0['all_three']['k0_agree']} of {N}"); eq("Table 4 ranks+denominator row", e0["ranks_denominator"]["k0_agree"], 7)
 so = td['shared_routine_before_repair']; has(f"its number of missing studies matched metafor's in {so['k0_agree']}.")
-has(f"of {yr['flagged_in_S1']} flagged S1 records, {yr['present_same_pmid']} remained in S2 with that identifier and {yr['now_exactly_pubmed_year']} of them then carried exactly the PubMed year, while {yr['gone']} had gone and {yr['present_changed_pmid']} had changed identifier")
+has(f"Of {yr['flagged_in_S1']} flagged records in S1, {yr['present_same_pmid']} were present in S2 with the same PMID, and {yr['now_exactly_pubmed_year']} of them now carried exactly the PubMed year; {yr['present_changed_pmid']} others had a changed PMID"); eq("S1 gone", yr["gone"], 184)
 eq('S1 flagged split', yr['present_same_pmid'] + yr['present_changed_pmid'] + yr['gone'], yr['flagged_in_S1'])
 has(f"agreed within 1e-6 in {e0['all_three']['adjusted_within_1e6_with_missing']} of the {Nm} cases with imputed studies")
 eq('misses are k=3, k0=2', [(m['k'], m['k0']) for m in e0['all_three']['adjusted_misses']], [(3, 2), (3, 2)])
 has(f"on the right in {td['cases_side_right']} of the {N} cases")
-w = tf['worked_example']; has(f"the correct rank sum is {w['absolute_T']} and L0 is {w['k0_correct']}; the signed sum is {w['signed_T']}"); has(f"the estimate is {w['k0_shipped']}")
+w = tf; has(f"the correct rank sum is {w['absolute_T']} and L0 is {w['k0_correct']}; the signed sum is {w['signed_T']}"); has(f"the estimate is {w['k0_shipped']}")
 sh = td['shared_routine_at_repair']
 eq('fix check', (fix['commit'][:7], fix['k0_agree'], fix['cases']), ('6078a56', N, N))
 has(f"matched metafor in {sh['k0_agree']} of {N} for both routines"); eq('shared k0', sh['k0_agree'], fix['k0_agree'])
@@ -154,12 +160,12 @@ first = []
 for m in re.finditer(r'Table (\d)', M):
     if m.group(1) not in first: first.append(m.group(1))
 eq('table order', first, [str(i) for i in range(1, 9)])
-eq('references', len(re.findall(r'^\d+\. ', M[M.index('## References'):], re.M)), 18)
+eq('references', len(re.findall(r'^\d+\. ', M[M.index('## References'):], re.M)), 19)
 cites = []
 for g in re.findall(r'\[(\d+(?:,\d+)*)\]', M[M.index('## Introduction'):M.index('## References')]):
     for x in g.split(','):
         if int(x) not in cites: cites.append(int(x))
-eq('citation order, all cited', cites, list(range(1, 19)))
+eq('citation order, all cited', cites, list(range(1, 20)))
 print(f'checks {n}, mismatches {len(fails)}, abstract words {len(ab.split())}')
 for x in fails: print(' ', x)
 sys.exit(1 if fails else 0)

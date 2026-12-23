@@ -1,3 +1,4 @@
+// SUPERSEDED (22 Dec 2026): this 20-case design (metafor forced to the code side) is not used in the manuscript. Output renamed by hand to results/tf_decompose_SUPERSEDED_20case.json. Current: 31_tf_default.js (19 cases) and 33_tf_worked_example.js.
 // Post hoc: which of the two faults in the shipped inline trim-and-fill causes the disagreement with metafor L0 (left side)?
 // Runs the S2 engine text (work/S2_engines) as shipped, with each fault corrected alone, and with both. Writes results/tf_decompose.json
 const fs = require('fs'), path = require('path');

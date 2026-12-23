@@ -1,4 +1,4 @@
-# Passing the check without fixing the error: an audit of one developer's AI-assisted meta-analysis applications against metafor, PubMed and ClinicalTrials.gov
+# Silent defects in one repository of AI-assisted meta-analysis applications: an audit against metafor, PubMed and ClinicalTrials.gov
 
 **Article type:** Research (software audit of one repository).
 
@@ -18,15 +18,15 @@
 
 **Methods:** We examined snapshots of 9 July (S1), 13 August (S2, a working branch) and 12 December 2026 (S3, the public main branch, added post hoc). Pooling and trim-and-fill code was compared with metafor, and stored PubMed identifiers with PubMed and ClinicalTrials.gov records. An AI system wrote and adjudicated all checks; no human has verified them.
 
-**Results:** The publication-bias (trim-and-fill) code gave the wrong number of missing studies in 18 of 19 tests. It had three faults, in ranking, denominator and assumed side; correcting the first two gave 7 of 19, and all three 19 of 19. It was in 749 of 769 applications (S2) and 744 of 997 (S3), as copies of two functions. The stored publication year differed from PubMed by more than one year in 380 applications (S1), 12 (S2) and 258 (S3). The fall largely reflected a commit that set years from the cited identifier: of 549 flagged S1 records, 349 remained in S2 with that identifier and 348 of them then carried exactly the PubMed year, while 184 had gone and 16 had changed identifier. The same rewrite gives a wrong article a matching year. Checked against both sources, at least 46 records in 41 applications (S2), and 24 in 21 (S3), cited an article on another subject; 8 and 3 more cited a different study on the same topic. Four of six pooling functions divided by zero for some single-trial inputs, and two computed DerSimonian-Laird on pages saying REML. With the estimator matched, pooled estimates agreed with metafor. Trial selection was not assessed.
+**Results:** The publication-bias (trim-and-fill) code gave the wrong number of missing studies in 18 of 19 tests against metafor. It had three faults; correcting all three gave agreement in 19 of 19. It was in 749 of 769 applications (S2) and 744 of 997 (S3), as copies of two functions. The engine comparisons do not cover 253 of the 997 S3 applications, which have no inline engine of the kind tested. At least 46 records in 41 applications (S2), and 24 in 21 (S3), cited a PubMed article on another subject; 8 and 3 more cited a different study on the same topic. A commit that set each stored publication year from the cited identifier made the year check uninformative about whether the article was the right one; it was not aimed at citations, and 44 of the 46 wrong-subject S2 records were not changed by it. Four of six pooling functions divided by zero for some single-trial inputs, and two computed DerSimonian-Laird on pages saying REML. With the estimator matched, pooled estimates agreed with metafor. Trial selection was not assessed.
 
-**Conclusions:** In this codebase core pooling arithmetic agreed with the reference, but side calculations and citations did not. A repair that made a citation check pass did not repair the citations, and the audit's own first checks were also too weak. These findings describe one developer's repository and do not estimate error rates in AI-generated software generally.
+**Conclusions:** In this codebase core pooling arithmetic agreed with the reference, but side calculations and citations did not. A year-consistency check became uninformative once years were copied from the cited identifier, and wrong citations remained. These findings describe one developer's repository and do not estimate error rates in AI-generated software generally.
 
 ## Introduction
 
 Meta-analysis software encodes many choices: the between-study variance estimator, interval method, prediction interval and publication-bias tools [1,2]. Language models can write such software, and early evaluations are mixed: one found deviations when a chatbot reproduced published random-effects calculations [3]; a tutorial warns that outputs need verification [4]; studies of generated code describe recurring bug types and structural errors [5,6]; models fabricate citations [7] yet can help code study properties [8]. Others test statistical programming against reference code [9,10].
 
-The repository audited (`rapidmeta-finerenone`) holds single-file browser applications, each with embedded trial records, an inline pooling engine and shared scripts. They were generated with AI assistance (Claude, Anthropic) under the direction of the author, who owns the repository. This is therefore a self-audit. We asked which defects exist, how many applications carry them, how far the implementations agree with metafor, and whether repairs that satisfy an automated check also remove the error.
+The repository audited (`rapidmeta-finerenone`) holds single-file browser applications, each with embedded trial records, an inline pooling engine and shared scripts. They were generated with AI assistance (Claude, Anthropic) under the direction of the author, who owns the repository. This is therefore a self-audit. We asked which defects exist, how many applications carry them, how far the implementations agree with metafor, and whether an automated check keeps its meaning after a change alters the field it reads.
 
 **Prior work.** On 9 December 2026 we searched CrossRef, arXiv and PubMed. We found the work above and an agent pipeline for automated reviews read only as a preprint abstract [11], but no audit of this kind. The search was not systematic; we claim a case series on one codebase and no more.
 
@@ -34,7 +34,7 @@ The repository audited (`rapidmeta-finerenone`) holds single-file browser applic
 
 ### Design
 
-Descriptive audit. A plan was written on 9 December 2026, after file counts and one application had been inspected and before any detector ran. Its date is the authors' own record: no commit fixes it. Three amendments were logged: a refined ratio-field detector; a PubMed check of repeated identifiers, a design-paper detector and a larger seeded test; and a redefined estimator-label detector. No protocol was registered.
+Descriptive audit. A plan was written on 9 December 2026, after file counts and one application had been inspected and before any detector ran. Its date is the author's own record: no commit fixes it, and we hold no timestamped deposit or registration of it [OWNER TO CONFIRM whether one exists], so a reader cannot check from outside that it preceded the detectors. The plan file on the audit computer has a last-modified time of 12 December 2026 18:51, later than the 9 December 16:58 written inside it, and the folder is outside git; we cannot say why. Three amendments were logged: a refined ratio-field detector; a PubMed check of repeated identifiers, a design-paper detector and a larger seeded test; and a redefined estimator-label detector. No protocol was registered.
 
 We later added, post hoc: snapshot S3, the citation-identity check, the reading of titles, the check of each doubtful citation against PubMed and ClinicalTrials.gov, the decomposition of the trim-and-fill error and the check of the later repair. Two of our own earlier checks proved inadequate and were replaced: a trim-and-fill reference in which metafor was forced to one side, and a judgement of citations from titles alone.
 
@@ -52,9 +52,13 @@ Trim-and-fill [17] was compared with metafor `trimfill` (L0 estimator, DerSimoni
 
 PubMed identifiers (PMIDs) were resolved through NCBI E-utilities. (a) *Year:* the stored year differed from the PubMed year by more than one. This tests the stored year field, not whether the right article is cited. (b) *Identity:* for records keyed by a ClinicalTrials.gov number (NCT), whether the PubMed record names that number in its databank list or abstract. Absence does not show a wrong citation, since older articles often omit it. (c) *Checked reading:* for records failing (b), the AI system first screened titles and marked doubtful ones. Each distinct trial-article pair so marked was then compared with the PubMed record (journal, publication type, abstract) and the ClinicalTrials.gov record (titles, conditions, interventions, reference list), and classed as: another subject; a different study on the same topic; a report or analysis of this trial; or not verified. Only the first two count as wrong citations. A listing in the registry's reference list was not taken as proof either way. Records passing (b), and titles judged compatible at screening, were not checked further.
 
+### Reporting guideline
+
+No reporting guideline was written for audits of software, and none fits this design. The detector validation is a diagnostic-accuracy question, so we followed these STARD 2015 items [18] where they apply: the aim and the sampling (a random sample with a stated seed), the index tests (the detectors), the reference standard (the raw record, PubMed and ClinicalTrials.gov), who read the standard (the same AI system, not blinded to the detector output), and positive predictive value with Wilson intervals. We did not follow the items that need a flow diagram or sensitivity and specificity, because only flagged records were adjudicated and no sample of unflagged records was read. ADEMP, the structure for simulation studies, was not used: the only simulated inputs were the 3,000 single-trial inputs and the seeded faults.
+
 ### Detector validation
 
-A random sample of 60 S2 applications (seed 20261209) was run in headless Chrome; record-level findings were adjudicated against the raw record and PubMed; known defects were seeded into copies. Every unresolved identifier in S1 and S2 was queried again on 16 December. The adjudicator was the same AI system that wrote the detectors. Positive predictive value (PPV) intervals are Wilson 95% [18].
+A random sample of 60 S2 applications (seed 20261209) was run in headless Chrome; record-level findings were adjudicated against the raw record and PubMed; known defects were seeded into copies. Every unresolved identifier in S1 and S2 was queried again on 16 December. The adjudicator was the same AI system that wrote the detectors. Positive predictive value (PPV) intervals are Wilson 95% [19].
 
 ## Results
 
@@ -97,9 +101,9 @@ Table 2 counts applications flagged (Figure 2). A flag is not a confirmed defect
 
 **Figure 2.** Detector output by snapshot.
 
-### Citations and a repair that passed its check
+### Citations and the year check
 
-Commit 48f9e529e (12 July, on the S2 branch, not on the public main branch) set the stored year to the publication year of the cited PMID wherever the two differed by two years or more. Its message records that a wrong PMID would then carry a matching year and left identifiers to a later fix. Of 549 flagged records in S1, 349 were present in S2 with the same PMID, and 348 of them now carried exactly the PubMed year; 16 others had a changed PMID. Of the 349, 328 PubMed records named the trial's NCT number, so most had had a wrong year field on an article naming the trial; 21 PubMed records did not name it. The same rewrite gives a wrong article a matching year: 31 of the 46 S2 records citing an article on another subject carried that article's year. The year check therefore cannot detect them, and its fall from 380 applications to 12 is not evidence that citations became correct. In S3, without that commit, 383 records (258 applications) failed the year check.
+Commit 48f9e529e (12 July, on the S2 branch, not on the public main branch) set the stored year to the publication year of the cited PMID wherever the two differed by two years or more. Its message records that a wrong PMID would then carry a matching year and left identifiers to a later fix. Of 549 flagged records in S1, 349 were present in S2 with the same PMID, and 348 of them now carried exactly the PubMed year; 16 others had a changed PMID. Of the 349, 328 PubMed records named the trial's NCT number, so most had had a wrong year field on an article naming the trial; 21 PubMed records did not name it. A matching year does not show that the article is the right one: 31 of the 46 S2 records citing an article on another subject carried that article's year (for 2 of the 31 the rewrite had set it). The year check therefore cannot detect them, and its fall from 380 applications to 12 is not evidence that citations became correct. In S3, without that commit, 383 records (258 applications) failed the year check.
 
 Table 3 shows the identity check and the checked reading. Of 69 distinct trial-article pairs checked (63 marked unrelated at title screening and 6 marked unclear), 50 concerned another subject, 9 a different study on the same topic, 5 were reports or analyses of the trial after all, and 5 could not be verified. Title screening alone had therefore counted correct citations as wrong. The registry listed 8 of the 9 different-study articles among the trial's result publications, so a registry listing did not establish the citation either.
 
@@ -123,7 +127,7 @@ Table 3 shows the identity check and the checked reading. Of 69 distinct trial-a
 
 Records not keyed by NCT number are counted in that row whether or not the PMID resolved, so unresolved totals here are smaller than in Table 2. The five rows below the total subdivide the records that name another or no NCT number. Title-screen rows overlap the identity rows.
 
-We did not investigate why S2 holds more records on another subject than S1 or S3.
+Of the 46 S2 records on another subject, 2 had been year-flagged in S1 with the same PMID (the year rewrite changed their year field), 19 were in S1 with the same PMID and a year that already matched, and 25 had no record under the same application and trial key in S1, although the application was present there. The rewrite therefore does not explain the larger S2 count: 44 of the 46 were not touched by it. Why S2 holds more of them than S1 or S3 was not established; the 25 absent from S1 are consistent with records added or re-keyed on the working branch, which we did not examine.
 
 Examples of citations on another subject are "Sigmoid Volvulus." stored for the STOPDAPT-2 antiplatelet trial and "Transient osteoporosis of the hip during pregnancy." for a trial of a Janus kinase inhibitor in rheumatoid arthritis. An example of the second class is the report of a different pembrolizumab trial (KEYNOTE-158) stored for KEYNOTE-181.
 
@@ -216,20 +220,22 @@ In the raw ratio-field rule, most flagged values were mean or risk differences h
 | Detector | Flagged | True | PPV (95% CI) | Note |
 |---|---|---|---|---|
 | Ratio field, raw | 24 records | 1 | 4% (1 to 20%) | mostly differences |
-| Ratio field, refined | 1 record | 1 | 1 of 1 | |
-| Fewer than 2 records | 1 record | 1 | 1 of 1 | |
-| Year mismatch | 1 record | 1 | 1 of 1 | |
+| Ratio field, refined † | 1 record | 1 | 1 of 1 | |
+| Fewer than 2 records † | 1 record | 1 | 1 of 1 | |
+| Year mismatch † | 1 record | 1 | 1 of 1 | |
 | Repeated PMID | 12 records | 0 | 0% (0 to 24%) | article reports both trials |
 | Design-paper title | 8 records | 8 | 100% (68 to 100%) | title only |
 | Trim-and-fill | 60 applications | 60 | | agreed with live code |
 | Single trial, regular expression | 14 applications | 14 | | missed 11 of 25 affected |
 | Single trial, function census | 25 applications | 25 | | agreed with live test in all 60 |
 
-The seeded test recovered 19 of 20 ratio-field faults and every other seeded fault; this tests known forms only. The year rule's single "true" finding confirms only that the field was wrong. Rows with a single flagged record give no usable estimate of accuracy.
+The seeded test recovered 19 of 20 ratio-field faults and every other seeded fault; this tests known forms only. The year rule's single "true" finding confirms only that the field was wrong. † One flagged record: no estimate of accuracy is possible, and these rows are shown for completeness, not as evidence that the detector works.
 
 ## Discussion
 
-The main transferable observation is that a repair can satisfy a check without repairing what the check stood for. Setting years from the cited identifier made the year detector pass, including for articles on other subjects. A check should use information the repair did not write, such as registry numbers, titles or abstracts.
+The main transferable observation is that a check can lose its meaning when a change alters the field it reads. Setting years from the cited identifier made the year detector uninformative about whether the article was the right one; 2 of the 46 wrong-subject S2 records were among those it changed. The commit did not set out to repair citations (its message left identifiers to a later fix), so this is not a failed repair; the fall in year mismatches simply stopped being evidence about citations. A check should use information the change did not write, such as registry numbers, titles or abstracts.
+
+The excess of wrong-subject records in S2 (46, against 24 in S1 and 24 in S3) is an unexplained feature of an unreleased working branch. It is three snapshots of one repository, not a trend, and we offer no explanation for it.
 
 The same applied to the audit. Our first trim-and-fill comparison told the reference to assume the same side as the code under test, so that correcting two faults appeared sufficient and the largest fault was hidden. Our first citation judgement used titles only and counted some correct reports as wrong. Both were found only when the checks were tested against an independent answer. An automated check, whether of software or of an audit, needs such a test.
 
@@ -237,19 +243,23 @@ Two further points may apply to similar work, though one repository cannot estab
 
 ## Limitations
 
-1. Trial selection completeness was not assessed, and the repository records a severe failure of it.
-2. Counts, effects and outcomes were not checked against source publications.
-3. The audit, detectors, citation checks and adjudication were all done by an AI system from the same vendor family as the generator; metafor, PubMed and ClinicalTrials.gov are the independent references. No human has verified anything, including any individual citation listed as wrong.
-4. The wrong-citation counts cover only records failing the identity check and doubted at title screening.
-5. The author audited the author's own product; findings may not generalise.
-6. Comparisons used few constructed and textbook cases; network, diagnostic, dose-response and survival modules were not examined.
-7. The sample for detector accuracy was 60 applications, and several detectors have almost no positives in it.
-8. Several detectors and all S3, citation-identity and trim-and-fill decomposition analyses were defined after seeing results.
-9. The single-trial counts are of one-record applications, not of every outcome subset.
+Each limitation carries a class: F, fixed in this version; H, needs a person, with the step named; X, fundamental to the design and not fixable by editing.
+
+1. Trial selection completeness was not assessed, and the repository records a severe failure of it. Class X: needs a separate audit.
+2. Counts, effects and outcomes were not checked against source publications. Class X: outside the design.
+3. The audit, detectors, citation checks and adjudication were all done by an AI system from the same vendor family as the generator; metafor, PubMed and ClinicalTrials.gov are the independent references. No human has verified anything, including any individual citation listed as wrong. Class H: a person should adjudicate a random subset (30 to 50 suggested) of the 69 citation pairs and of the 60-application sample and report agreement.
+4. The wrong-citation counts cover only records failing the identity check and doubted at title screening. Class X.
+5. The author audited the author's own product, and may also hold an editorial role at the journal of submission. Class H: an independent handling editor and outside peer review must be arranged, and the author's position on the byline decided [OWNER TO CONFIRM].
+6. Comparisons used few constructed and textbook cases; network, diagnostic, dose-response and survival modules were not examined. Class X.
+7. The sample for detector accuracy was 60 applications, and several detectors have almost no positives in it. Class X; a larger sample would need new work.
+8. Several detectors and all S3, citation-identity and trim-and-fill decomposition analyses were defined after seeing results. Class X: this is labelled post hoc in the Methods and cannot be undone.
+9. The single-trial counts are of one-record applications, not of every outcome subset. Class X.
+10. The date of the analysis plan has no external evidence, and the plan file's last-modified time (12 December 2026 18:51) differs from the stated 9 December 16:58 (see Design). Class H: a dated deposit, if one exists, would settle it.
+11. The public repository and site may state things this paper contradicts, such as citations listed here as wrong. Class H: for the repository owner to correct or annotate; not edited here.
 
 ## Conclusions
 
-In this developer's applications, trim-and-fill, single-trial handling, estimator labelling and a set of citations were wrong while core pooling arithmetic agreed with metafor. The trim-and-fill code was replaced after the audit. The other findings need repair and human review, and trial selection needs its own audit.
+In this developer's applications, trim-and-fill, single-trial handling, estimator labelling and a set of citations were wrong while core pooling arithmetic agreed with metafor, and a year check became uninformative once years were copied from the cited identifier. The trim-and-fill code was replaced after the audit. The other findings need repair and human review, and trial selection needs its own audit.
 
 ## Abbreviations
 
@@ -267,7 +277,7 @@ NCT, ClinicalTrials.gov registry number; PMID, PubMed identifier; PPV, positive 
 
 **Consent for publication:** Not applicable.
 
-**Data availability:** The repository is public at github.com/mahmood726-cyber/rapidmeta-finerenone and holds the audited commits and the repair. Result files, the sample list, adjudications, the citation verdicts for each trial-article pair and the registry facts used are supplied with the audit files. Parsed records and cached PubMed and registry texts are not deposited; they are rebuilt from the three commits and from PubMed and ClinicalTrials.gov by the scripts, and may differ if those records change (registry records were retrieved on 16 December 2026). [OWNER TO CONFIRM: deposit, DOI and licence; whether the public site has since been rebuilt from the repair.]
+**Data availability:** The repository is public at github.com/mahmood726-cyber/rapidmeta-finerenone and holds the audited commits and the repair. Result files, the sample list, adjudications, the citation verdicts for each trial-article pair and the registry facts used are supplied with the audit files. Parsed records and cached PubMed and registry texts are not deposited; they are rebuilt from the three commits and from PubMed and ClinicalTrials.gov by the scripts, and may differ if those records change (registry records were retrieved on 16 December 2026). An earlier 20-case trim-and-fill file (metafor forced to the side of the code under test) is kept in the audit files and marked superseded; every trim-and-fill result here comes from the 19-case file. [OWNER TO CONFIRM: deposit, DOI and licence; whether the public site has since been rebuilt from the repair.]
 
 **Code availability:** The scripts and the analysis plan are supplied with the audit files. [OWNER TO CONFIRM: deposit and DOI.]
 
@@ -287,11 +297,12 @@ NCT, ClinicalTrials.gov registry number; PMID, PubMed identifier; PPV, positive 
 8. Azaad S. AI-accelerated meta-analysis in psychology: large language models code study properties with high accuracy. Behav Res Methods. 2026;58(6):143. doi:10.3758/s13428-026-03020-1.
 9. Winberg D, Tsai E, Tang T, Xuan D, Marchi N, Shi L. Can AI write your code? A case study of ChatGPT's statistical coding capabilities for quantitative research. Health Econ Rev. 2026;16:17. doi:10.1186/s13561-025-00714-8.
 10. Song X, Xie K, Lee L, et al. Performance evaluation of large language models in statistical programming. arXiv:2502.13117. 2025. Preprint, not peer reviewed; abstract read only.
-11. Lin H-T, Yeh J-T. meta-pipe: an LLM-agent pipeline for end-to-end automated systematic review and meta-analysis. arXiv:2606.28363. 2026. Preprint, not peer reviewed; abstract read only.
+11. Lin H-T, Yeh J-T. meta-pipe: an LLM-agent pipeline for end-to-end automated systematic review and meta-analysis. arXiv:2606.28363. 2026. Preprint, not peer reviewed; abstract read only. Re-checked 23 December 2026: the arXiv record resolves and lists version 1 as submitted 5 April 2026, a date that does not fit a 2606 identifier; we report it as listed and could not explain it.
 12. Viechtbauer W. Conducting meta-analyses in R with the metafor package. J Stat Softw. 2010;36(3). doi:10.18637/jss.v036.i03.
 13. Viechtbauer W. Bias and efficiency of meta-analytic variance estimators in the random-effects model. J Educ Behav Stat. 2005;30(3):261-293. doi:10.3102/10769986030003261.
 14. DerSimonian R, Laird N. Meta-analysis in clinical trials. Control Clin Trials. 1986;7(3):177-188. doi:10.1016/0197-2456(86)90046-2.
 15. Knapp G, Hartung J. Improved tests for a random effects meta-regression with a single covariate. Stat Med. 2003;22(17):2693-2710. doi:10.1002/sim.1482.
 16. Egger M, Davey Smith G, Schneider M, Minder C. Bias in meta-analysis detected by a simple, graphical test. BMJ. 1997;315(7109):629-634. doi:10.1136/bmj.315.7109.629.
 17. Duval S, Tweedie R. Trim and fill: a simple funnel-plot-based method of testing and adjusting for publication bias in meta-analysis. Biometrics. 2000;56(2):455-463. doi:10.1111/j.0006-341X.2000.00455.x.
-18. Wilson EB. Probable inference, the law of succession, and statistical inference. J Am Stat Assoc. 1927;22(158):209-212. doi:10.1080/01621459.1927.10502953.
+18. Bossuyt PM, Reitsma JB, Bruns DE, et al. STARD 2015: an updated list of essential items for reporting diagnostic accuracy studies. BMJ. 2015;351:h5527. doi:10.1136/bmj.h5527.
+19. Wilson EB. Probable inference, the law of succession, and statistical inference. J Am Stat Assoc. 1927;22(158):209-212. doi:10.1080/01621459.1927.10502953.
